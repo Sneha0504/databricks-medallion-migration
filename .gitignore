@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets
+.env
+
+# Raw data (large, re-downloadable Olist CSVs) - see data/README.md
+data/raw/*.csv
+
+# Local lakehouse / legacy outputs
+data/lakehouse/
+data/legacy/
+
+# Local Spark metastore artifacts
+spark-warehouse/
+metastore_db/
+derby.log

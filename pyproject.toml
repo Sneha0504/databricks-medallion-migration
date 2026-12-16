@@ -1,0 +1,6 @@
+[tool.pytest.ini_options]
+# Let the tests import the project as `from src import ...` (the repo root is on
+# the path). testpaths keeps `pytest` pointed at the tests/ folder.
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra"

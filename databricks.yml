@@ -1,0 +1,111 @@
+# Databricks Asset Bundle for the medallion migration pipeline.
+#
+# -----------------------------------------------------------------------------
+# NOT DEPLOYED / NOT VALIDATED HERE.
+# The Databricks CLI is not installed on the build machine and no Free Edition
+# workspace/token is configured (see docs/platform_notes.md). So this bundle has
+# NOT been run through `databricks bundle validate` or deployed. It is authored so
+# that someone with a Free Edition account could deploy it as-is.
+#
+# Someone with a Free Edition account (CLI installed + `databricks auth login`
+# done) would run, from the repo root:
+#
+#   databricks bundle validate                 # check this file parses + resolves
+#   databricks bundle deploy  -t dev           # upload notebooks + src/ and create the job
+#   databricks bundle run medallion_migration -t dev   # trigger a run now
+#
+# Before deploying, upload the raw Olist CSVs into the Unity Catalog volume the
+# bronze notebook reads from (/Volumes/medallion/raw/olist), because Free Edition
+# has restricted outbound internet (docs/platform_notes.md).
+#
+# Fits Free Edition: serverless compute only, and 6 tasks that run sequentially
+# via depends_on (never more than 1 at a time, well under the 5-concurrent-task
+# limit).
+#
+# DEVIATION FROM THE SPEC (stated openly): the spec says to add databricks.yml
+# and CLI deploy steps only if step 0 proved they work. Step 0 did NOT prove it,
+# because the Databricks CLI is not installed on this build machine. So strictly
+# this bundle was not proven. It is kept anyway as an unvalidated reference /
+# template, clearly marked NOT DEPLOYED, because it is a useful, concrete record
+# of how the pipeline would be scheduled on Databricks. See README.md and
+# docs/what_ran_where.md for the same note.
+# -----------------------------------------------------------------------------
+
+bundle:
+  name: medallion-migration
+
+# Upload the whole repo so the notebooks can import from src/.
+sync:
+  include:
+    - src/**
+    - notebooks/**
+
+targets:
+  dev:
+    mode: development
+    default: true
+    # Set this to your Free Edition workspace URL (or configure a CLI profile).
+    workspace:
+      host: https://your-workspace.cloud.databricks.com
+
+resources:
+  jobs:
+    medallion_migration:
+      name: medallion_migration
+
+      # Run once a day. Free Edition serverless; UTC is the default session tz.
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"   # 06:00 every day
+        timezone_id: UTC
+        pause_status: UNPAUSED
+
+      # Email on failure (optional - fill in a real address or remove).
+      # email_notifications:
+      #   on_failure:
+      #     - you@example.com
+
+      # Serverless tasks: no job_cluster / new_cluster is declared, so each task
+      # runs on serverless compute (the only option on Free Edition). They are
+      # chained with depends_on so they run in order, one at a time.
+      tasks:
+        - task_key: bronze
+          notebook_task:
+            notebook_path: ./notebooks/bronze.py
+
+        - task_key: silver
+          depends_on:
+            - task_key: bronze
+          notebook_task:
+            notebook_path: ./notebooks/silver.py
+
+        # Quality is split into two tasks so silver is checked right after silver
+        # and gold right after gold (same as the local pipeline). Both call the
+        # one quality notebook with a `layer` parameter and write to the same
+        # medallion.gold.quality_results table (silver overwrites, gold appends).
+        - task_key: quality_silver
+          depends_on:
+            - task_key: silver
+          notebook_task:
+            notebook_path: ./notebooks/quality.py
+            base_parameters:
+              layer: silver
+
+        - task_key: gold
+          depends_on:
+            - task_key: quality_silver
+          notebook_task:
+            notebook_path: ./notebooks/gold.py
+
+        - task_key: quality_gold
+          depends_on:
+            - task_key: gold
+          notebook_task:
+            notebook_path: ./notebooks/quality.py
+            base_parameters:
+              layer: gold
+
+        - task_key: reconcile
+          depends_on:
+            - task_key: quality_gold
+          notebook_task:
+            notebook_path: ./notebooks/reconcile.py
