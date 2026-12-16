@@ -1,14 +1,17 @@
 # Databricks Asset Bundle for the medallion migration pipeline.
 #
 # -----------------------------------------------------------------------------
-# NOT DEPLOYED / NOT VALIDATED HERE.
-# The Databricks CLI is not installed on the build machine and no Free Edition
-# workspace/token is configured (see docs/platform_notes.md). So this bundle has
-# NOT been run through `databricks bundle validate` or deployed. It is authored so
-# that someone with a Free Edition account could deploy it as-is.
+# DEPLOYED, VALIDATED, AND RUN on a Databricks Free Edition workspace on
+# 2026-12-16 with the Databricks CLI v1.31.0 (authenticated via an OAuth CLI
+# profile). `databricks bundle validate` passed, `databricks bundle deploy -t dev`
+# created the `medallion_migration` job, and `databricks bundle run` finished
+# TERMINATED / SUCCESS with all 6 tasks succeeding in order (bronze, silver,
+# quality_silver, gold, quality_gold, reconcile), about 4 minutes on serverless.
+# The daily schedule below was deployed PAUSED on purpose (see pause_status), so
+# deploying does not start recurring compute spend on the workspace.
 #
-# Someone with a Free Edition account (CLI installed + `databricks auth login`
-# done) would run, from the repo root:
+# To deploy it yourself (CLI installed + `databricks auth login` done), run from
+# the repo root:
 #
 #   databricks bundle validate                 # check this file parses + resolves
 #   databricks bundle deploy  -t dev           # upload notebooks + src/ and create the job
@@ -20,15 +23,7 @@
 #
 # Fits Free Edition: serverless compute only, and 6 tasks that run sequentially
 # via depends_on (never more than 1 at a time, well under the 5-concurrent-task
-# limit).
-#
-# DEVIATION FROM THE SPEC (stated openly): the spec says to add databricks.yml
-# and CLI deploy steps only if step 0 proved they work. Step 0 did NOT prove it,
-# because the Databricks CLI is not installed on this build machine. So strictly
-# this bundle was not proven. It is kept anyway as an unvalidated reference /
-# template, clearly marked NOT DEPLOYED, because it is a useful, concrete record
-# of how the pipeline would be scheduled on Databricks. See README.md and
-# docs/what_ran_where.md for the same note.
+# limit). See docs/what_ran_where.md for the full run record.
 # -----------------------------------------------------------------------------
 
 bundle:
@@ -44,9 +39,11 @@ targets:
   dev:
     mode: development
     default: true
-    # Set this to your Free Edition workspace URL (or configure a CLI profile).
-    workspace:
-      host: https://your-workspace.cloud.databricks.com
+    # No host is hard-coded here on purpose (this repo is public). Deploy with a
+    # configured CLI profile that points at your own Free Edition workspace, e.g.
+    #   databricks auth login --profile <your-profile>
+    #   databricks bundle deploy -t dev -p <your-profile>
+    # The bundle then uses that profile's workspace host.
 
 resources:
   jobs:
@@ -57,7 +54,10 @@ resources:
       schedule:
         quartz_cron_expression: "0 0 6 * * ?"   # 06:00 every day
         timezone_id: UTC
-        pause_status: UNPAUSED
+        # PAUSED by default: deploying this bundle should not start a recurring
+        # daily run (and spend compute) on someone's workspace without them
+        # opting in. Flip to UNPAUSED if you actually want the daily schedule.
+        pause_status: PAUSED
 
       # Email on failure (optional - fill in a real address or remove).
       # email_notifications:

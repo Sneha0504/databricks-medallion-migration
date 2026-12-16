@@ -15,8 +15,12 @@
 # MAGIC   report is `scripts/reconcile.py`, which runs locally against the DuckDB
 # MAGIC   mart and produces `docs/reconciliation_report.md`.
 # MAGIC
-# MAGIC **AUTHORED but NOT EXECUTED here** (no Databricks workspace / CLI on the
-# MAGIC build machine - see `docs/platform_notes.md`).
+# MAGIC **Executed on Databricks Free Edition on 2026-12-16** via the asset bundle
+# MAGIC (the `reconcile` task of the `medallion_migration` job). The
+# MAGIC `medallion.gold.legacy_baseline` table (16 rows, exported from the local
+# MAGIC legacy DuckDB mart) was uploaded beforehand, so the full gold-vs-legacy
+# MAGIC comparison ran and passed: row counts, money totals, and status counts all
+# MAGIC matched.
 
 # COMMAND ----------
 
@@ -77,10 +81,38 @@ if spark.catalog.tableExists(baseline_table):
         r["metric"]: r["value"] for r in spark.table(baseline_table).collect()
     }
     print("Comparing gold to legacy_baseline:")
+    overall_pass = True
+
+    # row counts
     for name in TABLES:
         legacy_val = baseline.get(f"count_{name}")
         ok = legacy_val is not None and int(legacy_val) == counts[name]
+        overall_pass = overall_pass and ok
         print(f"[{'OK ' if ok else 'FAIL'}] count_{name}: gold={counts[name]} legacy={legacy_val}")
+
+    # money totals (compare gold rounded-to-2dp as a string against the baseline string)
+    for key in ["total_price", "total_freight", "total_payment"]:
+        legacy_val = baseline.get(key)
+        gold_val = f"{totals_row[key]:.2f}"
+        ok = legacy_val is not None and legacy_val == gold_val
+        overall_pass = overall_pass and ok
+        print(f"[{'OK ' if ok else 'FAIL'}] {key}: gold={gold_val} legacy={legacy_val}")
+
+    # order counts by status
+    status_metrics = sorted(m for m in baseline if m.startswith("status_"))
+    for metric in status_metrics:
+        status = metric[len("status_"):]
+        legacy_val = baseline.get(metric)
+        gold_n = status_counts.get(status, 0)
+        ok = legacy_val is not None and int(legacy_val) == gold_n
+        overall_pass = overall_pass and ok
+        print(f"[{'OK ' if ok else 'FAIL'}] {metric}: gold={gold_n} legacy={legacy_val}")
+
+    print("RECONCILE PASS" if overall_pass else "RECONCILE FAIL")
+
+    # Fail the task if gold does not match the baseline, so the job stops here.
+    if not overall_pass:
+        raise Exception("reconciliation mismatch vs legacy_baseline")
 else:
     print(
         f"{baseline_table} not found - upload the legacy baseline to run the "

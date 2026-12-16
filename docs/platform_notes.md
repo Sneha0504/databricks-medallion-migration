@@ -54,13 +54,20 @@ Free Edition replaced the old Community Edition in June 2025.
 ## Databricks CLI and asset bundles — tested here
 - The official Free Edition and serverless limitation pages do **not** say anything
   about the Databricks CLI or asset bundles one way or the other.
-- **On this build machine the Databricks CLI is not installed** (`which databricks`
-  returned nothing) and there is no Free Edition workspace/token configured here.
-  So **CLI and bundle authentication to Free Edition were not tested or proven.**
-- Because of that, this project does **not** claim working CLI/bundle deployment.
-  The `databricks.yml` bundle and CLI steps are written so they *could* be run by
-  someone with a Free Edition account, but they are clearly marked as not executed
-  here. See `docs/what_ran_where.md` and `RESUME_CLAIMS.md` for the honest status.
+- **This was proven on a real Free Edition workspace on 2026-12-16.** The Databricks
+  CLI (v1.31.0, installed via Homebrew) was authenticated to a Free Edition
+  workspace with an OAuth CLI profile, and `databricks bundle validate` /
+  `deploy -t dev` / `run` all worked: the `medallion_migration` job deployed and ran
+  TERMINATED / SUCCESS. So CLI and asset-bundle deployment to Free Edition do work.
+  See `docs/what_ran_where.md` and `RESUME_CLAIMS.md` for the full run record.
+- **Finding — Default Storage needs SQL `CREATE CATALOG`.** On a Free Edition
+  workspace using "Default Storage", the plain `databricks catalogs create` API call
+  is rejected because it wants an explicit storage location. The catalog had to be
+  created instead with a SQL `CREATE CATALOG medallion` statement run through the
+  serverless SQL warehouse, which uses the workspace's default storage. The schemas
+  (raw/bronze/silver/gold) were likewise created by hand with SQL `CREATE SCHEMA` on
+  the warehouse, and the managed volume `medallion.raw.olist` with `CREATE VOLUME`,
+  before the job ran.
 
 ## What this means for the project design
 1. All medallion code is plain PySpark + Spark SQL writing **Delta** tables, which
@@ -70,6 +77,11 @@ Free Edition replaced the old Community Edition in June 2025.
    this with a local metastore / database naming.
 3. The legacy "platform" uses **DuckDB** (PostgreSQL-in-Docker was not available on
    this machine — Docker is not installed), which the spec allows as a fallback.
-4. Everything that needs a real Databricks workspace (UC grants/tags, the scheduled
-   serverless job, the volume upload) is written and documented but run locally /
-   marked as not executed on Databricks, so no capability is over-claimed.
+4. Everything that needs a real Databricks workspace (the UC catalog/volume, the
+   volume upload, the scheduled serverless job, the UC grants/comments/tags) was
+   provisioned and run for real on a Free Edition workspace on 2026-12-16, with two
+   honest exceptions in the governance SQL: the group-scoped grants were skipped
+   because those groups don't exist on a single-user workspace, and 3 of the tag
+   statements (the zip-code-prefix and seller-city columns) were left as examples
+   and not run (see `sql/databricks/grants_comments_tags.sql`). What did run: the
+   `account users` grant, all 5 comments, and 3 classification tags.

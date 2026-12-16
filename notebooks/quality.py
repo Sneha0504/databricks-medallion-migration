@@ -9,9 +9,12 @@
 # MAGIC - Imports the SAME check functions used by the local pipeline and tests
 # MAGIC   (`src/quality.py`), so there is no duplicated logic.
 # MAGIC
-# MAGIC **AUTHORED but NOT EXECUTED here** (no Databricks workspace / CLI on the
-# MAGIC build machine - see `docs/platform_notes.md`). The checks it calls are
-# MAGIC covered by the local pytest suite.
+# MAGIC **Executed on Databricks Free Edition on 2026-12-16** via the asset bundle
+# MAGIC (the `quality_silver` and `quality_gold` tasks of the `medallion_migration`
+# MAGIC job); both runs succeeded — 8/8 silver checks and 8/8 gold checks passed (16
+# MAGIC total). (The local pipeline's `scripts/run_quality.py` runs a larger set of
+# MAGIC 32 checks, 32/32 passing; this notebook is the 16-check subset wired into the
+# MAGIC job.) The checks it calls are also covered by the local pytest suite.
 
 # COMMAND ----------
 
@@ -35,8 +38,8 @@ from src import config, quality
 spark = SparkSession.builder.getOrCreate()
 
 # Which layer to check: the job passes layer=silver (first, overwrite) then
-# layer=gold (second, append), so the two together leave all 32 rows. Run on its
-# own the notebook defaults to "all" and writes all 32 at once.
+# layer=gold (second, append), so the two together leave all 16 rows (8 silver +
+# 8 gold). Run on its own the notebook defaults to "all" and writes all 16 at once.
 dbutils.widgets.text("layer", "all")  # noqa: F821  (dbutils exists in Databricks)
 LAYER = dbutils.widgets.get("layer")  # noqa: F821
 

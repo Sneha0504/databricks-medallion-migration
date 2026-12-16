@@ -23,14 +23,16 @@ it cannot run before that layer exists (this is why gold is not checked before i
 is built). Run `make quality` on its own to run all 32 at once (`--layer all`).
 
 Locally this is driven by `scripts/run_pipeline.py` (`make pipeline`). On
-Databricks it is the `medallion_migration` job in `databricks.yml` (authored, not
-deployed here - see `docs/platform_notes.md`).
+Databricks it is the `medallion_migration` job in `databricks.yml`, which was
+deployed and ran successfully on a Free Edition workspace on 2026-12-16 (see
+`docs/platform_notes.md`).
 
-Every step writes one row to the **run_log** table (`gold.run_log`, i.e.
-`medallion.gold.run_log` on Databricks): `run_id`, `step_name`, `status`,
-`start_time`, `end_time`, `duration_s`, `error_message`. Rows are appended, so
-history accumulates across runs. If a step fails, it is logged as `failed` with
-the error message and the run stops there (later steps do not run).
+Locally, every step writes one row to the **run_log** table (`gold.run_log`):
+`run_id`, `step_name`, `status`, `start_time`, `end_time`, `duration_s`,
+`error_message`. Rows are appended, so history accumulates across runs. If a step
+fails, it is logged as `failed` with the error message and the run stops there
+(later steps do not run). `run_log` is written by the local pipeline runner only;
+on Databricks the per-task run history and status are in the Jobs UI instead.
 
 ## How to run it
 
@@ -54,8 +56,10 @@ make bronze        # or: make silver / make quality / make gold / make reconcile
    holds the tail of that step's output, usually with the actual exception on the
    last line.
 
-   On Databricks, open the `notebooks/run_history.py` notebook, which reads
-   `medallion.gold.run_log` and shows recent runs and failures.
+   On Databricks there is no `run_log` for the job; look at the run history and
+   per-task status in the Jobs UI for the `medallion_migration` job instead.
+   (`notebooks/run_history.py` is a local helper that reads the local runner's
+   `run_log`; it is not part of the deployed job.)
 
 2. **Re-run just that step** to see the full output:
 
