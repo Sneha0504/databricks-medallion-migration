@@ -11,10 +11,9 @@
 # MAGIC - This imports the SAME `read_raw_csv` transform used by the local
 # MAGIC   pipeline and tests (`src/bronze.py`), so there is no duplicated logic.
 # MAGIC
-# MAGIC **AUTHORED but NOT EXECUTED here.** The Databricks CLI is not installed on
-# MAGIC the build machine and no Free Edition workspace is configured
-# MAGIC (see `docs/platform_notes.md`), so this notebook has not been run on
-# MAGIC Databricks. The transform it calls is covered by the local pytest suite.
+# MAGIC **Executed on Databricks Free Edition on 2026-12-16** via the asset bundle
+# MAGIC (the `bronze` task of the `medallion_migration` job); the run succeeded. The
+# MAGIC transform it calls is also covered by the local pytest suite.
 
 # COMMAND ----------
 

@@ -2,13 +2,29 @@
 -- migration mart.
 --
 -- ============================================================================
--- AUTHORED FOR DATABRICKS UNITY CATALOG — NOT EXECUTED HERE.
--- There is no Databricks workspace / CLI on this build machine (see
--- docs/platform_notes.md), so none of these statements were run. They are the
--- real statements someone with a Free Edition (or any UC-enabled) workspace
--- would run after deploying the bundle, to satisfy PROJECT.md BUILD item 2
--- ("document grants, comments, and classification tags where Unity Catalog
--- supports them"). Referenced from notebooks/gold.py and docs/what_ran_where.md.
+-- PARTIALLY APPLIED ON DATABRICKS UNITY CATALOG — 2026-12-16 (Free Edition).
+-- Some statements below were run against the `medallion` catalog after the job's
+-- first successful run, to satisfy PROJECT.md BUILD item 2 ("document grants,
+-- comments, and classification tags where Unity Catalog supports them").
+-- Referenced from notebooks/gold.py and docs/what_ran_where.md.
+--
+-- What ran on 2026-12-16 (verified in information_schema):
+--   * Section 1: the `GRANT USE CATALOG ON CATALOG medallion TO `account users``
+--     grant (one grant).
+--   * Section 2: all 5 COMMENTs — the 3 table comments (fact_orders, dim_customer,
+--     dim_product) and the 2 column comments (fact_orders.primary_seller_id,
+--     dim_date.date_key).
+--   * Section 3: exactly 3 tags — the PII tags on
+--     dim_customer.customer_unique_id and dim_customer.customer_city, and the
+--     table-level tags on fact_orders (data_domain=sales, layer=gold).
+--
+-- What did NOT run (and why):
+--   * The group-scoped grants to `data-readers` / `data-engineers` (the rest of
+--     Section 1). A single-user Free Edition workspace has no such groups, so
+--     these are left here as the statements a multi-user workspace would run.
+--   * The 3 remaining tag statements in Section 3 — on
+--     dim_customer.customer_zip_code_prefix, dim_seller.seller_city, and
+--     dim_seller.seller_zip_code_prefix — kept as further examples.
 -- ============================================================================
 --
 -- Run these against the `medallion` catalog once the bronze/silver/gold schemas

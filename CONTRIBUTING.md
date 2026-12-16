@@ -59,5 +59,6 @@ You also need Java 17 on your PATH (PySpark/delta-spark need a JVM).
 
 - Never commit secrets. `.env` is git-ignored; only `.env.example` is tracked.
 - The Databricks bundle (`databricks.yml`) and the notebooks under `notebooks/`
-  are authored but not deployed from this repo (see `docs/platform_notes.md`).
-  Don't claim Databricks execution in PRs unless you actually ran it.
+  were deployed and run on a Databricks Free Edition workspace on 2026-12-16 (see
+  `docs/what_ran_where.md`). If you change them, don't claim a new Databricks run in
+  a PR unless you actually re-ran it.

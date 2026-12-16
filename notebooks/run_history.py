@@ -3,14 +3,20 @@
 # MAGIC # Pipeline run history
 # MAGIC
 # MAGIC Shows recent pipeline runs and any failures from the run_log table
-# MAGIC (`medallion.gold.run_log`), which the scheduled job appends to on every run.
+# MAGIC (`medallion.gold.run_log`). `run_log` is written only by the *local*
+# MAGIC pipeline runner; the deployed Databricks job does not append to it (on
+# MAGIC Databricks the job's per-task history and status live in the Jobs UI). This
+# MAGIC notebook is a local helper and is not part of the deployed job.
 # MAGIC
 # MAGIC - Target: Databricks **serverless** compute + **Unity Catalog**.
 # MAGIC
-# MAGIC **AUTHORED but NOT EXECUTED here** (no Databricks workspace / CLI on the
-# MAGIC build machine - see `docs/platform_notes.md`). The local equivalent is
-# MAGIC `scripts/show_run_history.py`, which reads the same run_log and HAS been run
-# MAGIC (see the project README / report for its real output).
+# MAGIC **Not part of the deployed job.** This is a local helper: it reads the
+# MAGIC `run_log` table that the *local* pipeline runner writes (the deployed
+# MAGIC notebooks don't write `run_log` — on Databricks the job's per-task history and
+# MAGIC status live in the Jobs UI). So it was NOT run as part of the 2026-12-16
+# MAGIC Databricks job. The local equivalent is `scripts/show_run_history.py`, which
+# MAGIC reads the same run_log and HAS been run (see the project README / report for
+# MAGIC its real output).
 
 # COMMAND ----------
 

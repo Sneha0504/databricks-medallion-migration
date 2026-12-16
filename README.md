@@ -6,16 +6,23 @@ and prove the migrated output matches the legacy output table-by-table.
 
 ## Important: where the pipeline runs
 
-The medallion pipeline in this build runs on **local PySpark + delta-spark**, not
-on a live Databricks workspace. The code is written the Databricks way (PySpark +
-Spark SQL, all Delta tables, `catalog.schema.table` naming with separate bronze,
-silver, and gold schemas), and the Databricks notebooks and an asset bundle
-(`databricks.yml`) are authored and ready to deploy. But they were **not** run on
-Databricks here, because on this build machine the Databricks CLI is not installed
-and there is no Free Edition workspace or token configured, so CLI/bundle
-authentication could not be tested or proven. See `docs/platform_notes.md` for the
-Free Edition limits this was designed around, and `docs/what_ran_where.md` for an
-honest line-by-line list of what ran locally versus what targets Databricks.
+The medallion pipeline runs two ways, and both are real:
+
+- **Local PySpark + delta-spark** — the development / CI path, driven by the
+  `Makefile`. This is the default way to run it on your own machine.
+- **Databricks Free Edition with Unity Catalog** — deployed and run for real on
+  2026-12-16. The asset bundle (`databricks.yml`) was validated, deployed, and run
+  with the Databricks CLI (v1.31.0); the `medallion_migration` job succeeded with
+  all 6 tasks passing, building `medallion.bronze/silver/gold.*` Delta tables with
+  three-part `catalog.schema.table` names, and the gold mart matched the legacy
+  baseline exactly.
+
+The code is written the Databricks way throughout (PySpark + Spark SQL, all Delta
+tables, `catalog.schema.table` naming with separate bronze, silver, and gold
+schemas), so the same `src/` logic runs in both places. See
+`docs/platform_notes.md` for the Free Edition limits this was designed around, and
+`docs/what_ran_where.md` for a line-by-line list of what ran locally versus what
+ran on Databricks.
 
 The legacy "platform" uses **DuckDB** (PostgreSQL in Docker was the first choice,
 but Docker is not installed on this machine; DuckDB is the spec's allowed
@@ -27,7 +34,7 @@ fallback).
 flowchart TD
     raw["Raw Olist CSVs<br/>(data/raw, 9 files)"]
 
-    subgraph medallion["Medallion pipeline (local PySpark + Delta)"]
+    subgraph medallion["Medallion pipeline (PySpark + Delta: local or Databricks)"]
         bronze["bronze.*<br/>raw copy, enforced schema<br/>+ source file / load time"]
         silver["silver.*<br/>typed, standardized, deduped"]
         rejects["silver.rejects<br/>bad rows + reason"]
@@ -35,10 +42,10 @@ flowchart TD
     end
 
     legacy["Legacy DuckDB mart<br/>(sql/legacy, same star schema)"]
-    quality["gold.quality_results<br/>32 data quality checks"]
+    quality["gold.quality_results<br/>data quality checks<br/>(32 local / 16 on Databricks)"]
     reconcile{"reconcile<br/>legacy vs gold:<br/>row counts + key totals"}
     report["docs/reconciliation_report.md"]
-    runlog["gold.run_log<br/>per-step status + errors"]
+    runlog["gold.run_log<br/>per-step status + errors<br/>(local runner only)"]
 
     raw --> bronze --> silver --> gold
     silver --> rejects
@@ -47,7 +54,7 @@ flowchart TD
     gold --> reconcile
     legacy --> reconcile
     reconcile --> report
-    medallion -.->|every step logs| runlog
+    medallion -.->|every step logs, local run only| runlog
 ```
 
 - **bronze** is a faithful raw copy of each CSV: every value stays a string, the
@@ -105,44 +112,53 @@ See `docs/runbook.md` for how to investigate a failed run.
 ## Real results
 
 All numbers below come from real local runs (confirmed from the Delta tables and
-`docs/reconciliation_report.md`):
+`docs/reconciliation_report.md`). On the real Databricks Free Edition run
+(2026-12-16), the reconcile task (which runs on the job's serverless compute and
+raises on any mismatch) passed, and the same figures were **also queried
+independently on the SQL warehouse**: the **row counts (all 5 tables), the money
+totals, and the order counts by status** all matched the legacy baseline. The
+**0-mismatched-keys** result below is from the local reconciliation only — the
+key-level check needs the legacy keys, which are not loaded on Databricks.
 
 - **99,441 orders migrated** into `gold.fact_orders` (one row per order), the same
   count as the raw orders file and the legacy mart.
 - **The migrated gold mart matches the legacy mart exactly.** All 5 tables have
   identical row counts (fact_orders 99,441; dim_customer 99,441; dim_seller 3,095;
   dim_product 32,951; dim_date 634), order counts by status match in every bucket,
-  and there are **0 mismatched keys** in both directions on every table.
+  and (in the local reconciliation) there are **0 mismatched keys** in both
+  directions on every table.
 - **Money totals reconcile to the cent:** total item price **R$13,591,643.70**,
   total freight **R$2,251,909.54**, total payment **R$16,008,872.12**. (The raw
   DOUBLE sums differ only by sub-cent floating-point noise from summation order;
   rounded to cents they are identical. This is explained in the reconciliation
   report.)
-- **32 of 32 data quality checks pass**, and **15 of 15 pytest tests pass**.
+- **32 of 32 data quality checks pass** locally (`scripts/run_quality.py`), and
+  **15 of 15 pytest tests pass**. On the deployed Databricks job the quality
+  notebook runs a 16-check subset (8 silver + 8 gold) and all 16 pass.
 - **`silver.rejects` is empty (0 rows)**, because the raw Olist natural keys are
   all unique and non-null (verified by the silver validation step).
 
 ## Limitations
 
-- **Not run on Databricks.** The whole medallion pipeline ran on local Spark +
-  delta-spark, not on a live Databricks workspace. The notebooks, the
-  `databricks.yml` bundle, the scheduled serverless job, the Unity Catalog volume
-  upload, and the UC grants/comments/tags (authored as real SQL in
-  `sql/databricks/grants_comments_tags.sql`) are authored but were **not** executed
-  or deployed here (no Databricks CLI installed, no workspace). To finish that, run
-  the authored notebooks / bundle on a real Databricks Free Edition workspace with
-  Unity Catalog. See `RESUME_CLAIMS.md` and `docs/what_ran_where.md`.
-- **`databricks.yml` is an unvalidated reference (spec deviation, stated openly).**
-  The spec says to add `databricks.yml` and CLI deploy steps only if step 0 proved
-  they work. Step 0 did not prove it — the Databricks CLI is not installed on this
-  build machine — so strictly the bundle was not proven. It is kept anyway as an
-  unvalidated reference/template, clearly marked NOT DEPLOYED (see the top of
-  `databricks.yml` and `docs/what_ran_where.md`), because it is a useful concrete
-  record of how the pipeline would be scheduled.
-- **Unity Catalog is emulated locally.** The `catalog.schema.table` naming is real
-  in the code, but locally the three-part namespace is emulated with databases
-  (bronze/silver/gold) and Delta files under `data/lakehouse/`, not a real UC
-  metastore.
+- **Only part of the UC governance SQL was applied.** The bundle was deployed and
+  run for real on a Free Edition workspace (2026-12-16). From
+  `sql/databricks/grants_comments_tags.sql`, what ran was: the `account users`
+  catalog grant, all 5 COMMENTs (3 table + 2 column), and exactly 3 classification
+  tags (`dim_customer.customer_unique_id=pii`, `dim_customer.customer_city=pii`,
+  and the `fact_orders` table-level `data_domain=sales` / `layer=gold`). Two kinds
+  of statements were NOT run: the group-scoped grants (`data-readers` /
+  `data-engineers`), skipped because those groups don't exist on a single-user Free
+  Edition workspace; and the 3 remaining tag statements
+  (`dim_customer.customer_zip_code_prefix`, `dim_seller.seller_city`,
+  `dim_seller.seller_zip_code_prefix`), kept as further examples. See
+  `RESUME_CLAIMS.md` and `docs/what_ran_where.md`.
+- **The daily schedule is deployed PAUSED.** The job defines a daily schedule but it
+  was deployed paused on purpose, so deploying the bundle does not start recurring
+  compute spend. Unpause it to actually run on a schedule.
+- **Unity Catalog is emulated in the local run.** On Databricks the three-part
+  `catalog.schema.table` names are real Unity Catalog objects. In the local run the
+  same naming is emulated with databases (bronze/silver/gold) and Delta files under
+  `data/lakehouse/`, not a UC metastore.
 - **Legacy platform is DuckDB, not PostgreSQL.** Docker was not available on this
   machine, so the legacy mart uses DuckDB (allowed by the spec as a fallback).
 - **"Primary" seller/product is a simplification.** An order can have several line

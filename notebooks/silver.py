@@ -10,8 +10,9 @@
 # MAGIC - Imports the SAME `clean_*` / `validate` transforms used by the local
 # MAGIC   pipeline and tests (`src/silver.py`), so there is no duplicated logic.
 # MAGIC
-# MAGIC **AUTHORED but NOT EXECUTED here** (no Databricks workspace / CLI on the
-# MAGIC build machine - see `docs/platform_notes.md`). The transforms it calls are
+# MAGIC **Executed on Databricks Free Edition on 2026-12-16** via the asset bundle
+# MAGIC (the `silver` task of the `medallion_migration` job); the run succeeded and
+# MAGIC `silver.rejects` came out empty (0 rows). The transforms it calls are also
 # MAGIC covered by the local pytest suite.
 
 # COMMAND ----------

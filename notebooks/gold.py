@@ -9,15 +9,22 @@
 # MAGIC - Imports the SAME `build_*` transforms used by the local pipeline and
 # MAGIC   tests (`src/gold.py`), so there is no duplicated logic.
 # MAGIC
-# MAGIC **AUTHORED but NOT EXECUTED here** (no Databricks workspace / CLI on the
-# MAGIC build machine - see `docs/platform_notes.md`). The transforms it calls are
-# MAGIC covered by the local pytest suite.
+# MAGIC **Executed on Databricks Free Edition on 2026-12-16** via the asset bundle
+# MAGIC (the `gold` task of the `medallion_migration` job); the run succeeded and the
+# MAGIC gold tables matched the legacy baseline exactly. The transforms it calls are
+# MAGIC also covered by the local pytest suite.
 # MAGIC
-# MAGIC **Unity Catalog governance:** after this notebook creates the gold tables,
-# MAGIC apply the grants, comments, and classification tags authored in
-# MAGIC `sql/databricks/grants_comments_tags.sql` (GRANTs on the catalog/schemas,
-# MAGIC `COMMENT ON TABLE`/`COMMENT ON COLUMN`, and PII `SET TAGS`). That file is
-# MAGIC authored for Unity Catalog and NOT executed in this build (no workspace).
+# MAGIC **Unity Catalog governance:** after this notebook created the gold tables,
+# MAGIC part of `sql/databricks/grants_comments_tags.sql` was applied on the same
+# MAGIC workspace. What ran: the `account users` catalog grant; all 5 COMMENTs (3
+# MAGIC table + 2 column); and exactly 3 classification TAGS —
+# MAGIC `dim_customer.customer_unique_id=pii`, `dim_customer.customer_city=pii`, and
+# MAGIC the `fact_orders` table-level tags (`data_domain=sales`, `layer=gold`). What
+# MAGIC did NOT run: the group-scoped grants (`data-readers` / `data-engineers`),
+# MAGIC because those groups don't exist on a single-user Free Edition workspace; and
+# MAGIC the other 3 tag statements (`dim_customer.customer_zip_code_prefix`,
+# MAGIC `dim_seller.seller_city`, `dim_seller.seller_zip_code_prefix`), kept as further
+# MAGIC examples — see the header of that SQL file.
 
 # COMMAND ----------
 
